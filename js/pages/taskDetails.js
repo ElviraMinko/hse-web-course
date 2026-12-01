@@ -5,7 +5,7 @@ import { formatDateTime, formatLongDate } from '../utils/date.js';
 import { getShortName } from '../utils/text.js';
 import { createAvatar } from '../components/avatar.js';
 import { isOverdue } from '../components/taskCard.js';
-import { showToast } from '../components/toast.js';
+import { showErrorToast, showToast } from '../components/toast.js';
 import { shareLink } from '../features/share.js';
 import { attachDictation, stopDictation } from '../features/speechInput.js';
 
@@ -155,13 +155,22 @@ export function init() {
     renderComments(task);
   }
 
-  qs('#task-status').addEventListener('change', (event) => {
-    if (!setTaskStatus(task.id, event.target.value)) return;
-    render();
-    showToast(`Статус: ${getStatus(task.status).label}`);
+  qs('#task-status').addEventListener('change', async (event) => {
+    const select = event.target;
+    select.disabled = true;
+    try {
+      if (!await setTaskStatus(task.id, select.value)) return;
+      showToast(`Статус: ${getStatus(task.status).label}`);
+    } catch (error) {
+      showErrorToast(error, 'Не удалось изменить статус');
+    } finally {
+      select.disabled = false;
+      render();
+    }
   });
 
-  commentForm.addEventListener('submit', (event) => {
+  let isSending = false;
+  commentForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     stopDictation();
     const text = commentText.value.trim();
@@ -169,7 +178,19 @@ export function init() {
       commentText.focus();
       return;
     }
-    const comment = addComment(task.id, text);
+    if (isSending) return;
+    isSending = true;
+    commentForm.setAttribute('aria-busy', 'true');
+    let comment;
+    try {
+      comment = await addComment(task.id, text);
+    } catch (error) {
+      showErrorToast(error, 'Не удалось отправить комментарий');
+      return;
+    } finally {
+      isSending = false;
+      commentForm.removeAttribute('aria-busy');
+    }
     commentText.value = '';
     renderComments(task);
     document.querySelector(`[data-comment-id="${comment.id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });

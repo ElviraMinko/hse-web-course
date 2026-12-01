@@ -9,7 +9,7 @@ import { MEMBER_WORDS, TASK_WORDS, countLabel, pluralize } from '../utils/text.j
 import { setupFormValidation, validateInvite } from '../utils/validation.js';
 import { createAvatar } from '../components/avatar.js';
 import { confirmAction } from '../components/confirmDialog.js';
-import { showToast } from '../components/toast.js';
+import { showErrorToast, showToast } from '../components/toast.js';
 
 const SORTERS = {
   name: (a, b) => a.name.localeCompare(b.name, 'ru'),
@@ -154,14 +154,19 @@ export function init() {
     });
   }
 
-  tableBody.addEventListener('change', (event) => {
+  tableBody.addEventListener('change', async (event) => {
     const select = event.target.closest('[data-role-for]');
     if (!select) return;
     const member = getMember(select.dataset.roleFor);
-    if (setMemberRole(member.id, select.value)) {
-      render();
-      showToast(`${member.name}: роль изменена на «${getRole(member.role).label}»`);
+    select.disabled = true;
+    try {
+      if (await setMemberRole(member.id, select.value)) {
+        showToast(`${member.name}: роль изменена на «${getRole(member.role).label}»`);
+      }
+    } catch (error) {
+      showErrorToast(error, 'Не удалось изменить роль');
     }
+    render();
   });
 
   tableBody.addEventListener('click', async (event) => {
@@ -176,7 +181,13 @@ export function init() {
         : ''),
     });
     if (!confirmed) return;
-    const unassigned = removeMember(member.id);
+    let unassigned;
+    try {
+      unassigned = await removeMember(member.id);
+    } catch (error) {
+      showErrorToast(error, 'Не удалось удалить участника');
+      return;
+    }
     render();
     showToast(unassigned ? `${member.name} удалён(а) · задач без исполнителя: ${unassigned}` : `${member.name} удалён(а) из команды`);
   });
@@ -220,10 +231,20 @@ function setupInviteDialog(onInvited) {
     validation.clear();
   });
 
-  form.addEventListener('submit', (event) => {
+  const submitButton = qs('.button-primary', form);
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (!validation.validate()) return;
-    const member = inviteMember(readValues());
+    if (submitButton.disabled || !validation.validate()) return;
+    submitButton.disabled = true;
+    let member;
+    try {
+      member = await inviteMember(readValues());
+    } catch (error) {
+      showErrorToast(error, 'Не удалось отправить приглашение');
+      return;
+    } finally {
+      submitButton.disabled = false;
+    }
     dialog.close();
     onInvited();
     showToast(`Приглашение отправлено: ${member.name}, ${member.email}`);

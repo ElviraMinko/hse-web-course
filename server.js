@@ -1,11 +1,18 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
+import { handleApi, isApiPath } from './server/api.js';
+import { loadDb } from './server/db.js';
 
 const ROOT = import.meta.dirname;
 const PORT = Number(process.env.PORT) || 3000;
 const START_PAGE = '/html/index.html';
 const START_ALIASES = new Set(['/', '/index.html', '/html', '/html/']);
+const PUBLIC_DIRS = ['html', 'css', 'js'];
+const DOC_FILES = {
+  '/api/docs': { file: 'server/docs.html', type: 'text/html; charset=utf-8' },
+  '/api/openapi.yaml': { file: 'server/openapi.yaml', type: 'application/yaml; charset=utf-8' },
+};
 
 const CONTENT_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -25,24 +32,41 @@ function sendText(response, status, text, headers = {}) {
   response.writeHead(status, { ...TEXT_HEADERS, ...headers }).end(text);
 }
 
-function parsePath(rawUrl) {
+function parseUrl(rawUrl) {
   try {
-    const path = decodeURIComponent(new URL(rawUrl, 'http://localhost').pathname);
-    return path.includes('\0') ? null : path;
+    const url = new URL(rawUrl, 'http://localhost');
+    const path = decodeURIComponent(url.pathname);
+    return path.includes('\0') ? null : { url, path };
   } catch {
     return null;
   }
 }
 
+const isPublicFile = (filePath) => PUBLIC_DIRS.some((dir) => filePath.startsWith(join(ROOT, dir) + sep));
+
 const server = createServer(async (request, response) => {
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    sendText(response, 405, 'Метод не поддерживается', { Allow: 'GET, HEAD' });
+  const parsed = parseUrl(request.url);
+  if (parsed === null) {
+    sendText(response, 400, 'Некорректный адрес');
+    return;
+  }
+  const { url, path } = parsed;
+
+  const doc = DOC_FILES[path];
+  if (doc && (request.method === 'GET' || request.method === 'HEAD')) {
+    const body = await readFile(join(ROOT, doc.file));
+    response.writeHead(200, { 'Content-Type': doc.type, 'Cache-Control': 'no-store' });
+    response.end(request.method === 'HEAD' ? undefined : body);
     return;
   }
 
-  const path = parsePath(request.url);
-  if (path === null) {
-    sendText(response, 400, 'Некорректный адрес');
+  if (isApiPath(path)) {
+    await handleApi(request, response, url);
+    return;
+  }
+
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    sendText(response, 405, 'Метод не поддерживается', { Allow: 'GET, HEAD' });
     return;
   }
 
@@ -52,7 +76,7 @@ const server = createServer(async (request, response) => {
   }
 
   const filePath = normalize(join(ROOT, path));
-  if (!filePath.startsWith(ROOT + sep)) {
+  if (!isPublicFile(filePath)) {
     sendText(response, 403, 'Доступ запрещён');
     return;
   }
@@ -72,7 +96,11 @@ const server = createServer(async (request, response) => {
   response.end(request.method === 'HEAD' ? undefined : body);
 });
 
+await loadDb();
+
 server.listen(PORT, () => {
   console.log(`Спринт запущен: http://localhost:${PORT}`);
+  console.log(`API: http://localhost:${PORT}/api/board`);
+  console.log(`Swagger: http://localhost:${PORT}/api/docs`);
   console.log('Остановить — Ctrl+C');
 });

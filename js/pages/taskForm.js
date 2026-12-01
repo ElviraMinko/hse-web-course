@@ -5,7 +5,7 @@ import { todayISO } from '../utils/date.js';
 import { setupFormValidation, validateTask } from '../utils/validation.js';
 import { setCurrentNavItem } from '../components/layout.js';
 import { renderTaskCard } from '../components/taskCard.js';
-import { queueToast, showToast } from '../components/toast.js';
+import { queueToast, showErrorToast, showToast } from '../components/toast.js';
 import { attachDictation, stopDictation } from '../features/speechInput.js';
 
 const EMPTY_VALUES = {
@@ -94,13 +94,17 @@ export function init() {
     );
   }
 
-  function addCustomTag() {
+  async function addCustomTag() {
     const name = newTagInput.value.trim();
     if (name) {
-      const selected = new Set(readValues().tags).add(addTag(name));
-      renderTagOptions([...selected]);
-      newTagInput.value = '';
-      refresh();
+      try {
+        const tag = await addTag(name);
+        renderTagOptions([...new Set(readValues().tags).add(tag)]);
+        newTagInput.value = '';
+        refresh();
+      } catch (error) {
+        showErrorToast(error, 'Не удалось добавить тег');
+      }
     }
     newTagInput.focus();
   }
@@ -134,13 +138,22 @@ export function init() {
     refresh();
   });
 
-  form.addEventListener('submit', (event) => {
+  const submitButton = qs('#form-submit');
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
     stopDictation();
-    if (!validation.validate()) return;
+    if (submitButton.disabled || !validation.validate()) return;
 
     const values = readValues();
-    const saved = task ? updateTask(task.id, values) : createTask(values);
+    submitButton.disabled = true;
+    let saved;
+    try {
+      saved = await (task ? updateTask(task.id, values) : createTask(values));
+    } catch (error) {
+      submitButton.disabled = false;
+      showErrorToast(error, 'Не удалось сохранить задачу');
+      return;
+    }
     queueToast(task ? 'Изменения сохранены' : `Задача ${saved.code} создана`);
     window.location.href = `task.html?id=${saved.id}`;
   });
