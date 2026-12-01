@@ -1,74 +1,44 @@
-import { createSeedData } from './data/seed.js';
-import { findDataProblem, normalizeData } from './data/schema.js';
-import { AVATAR_TONES, BASE_TAGS, PRIORITIES, ROLES, STATUSES, isKnown } from './data/dictionaries.js';
-import { todayISO } from './utils/date.js';
+import * as api from './api.js';
+import { BASE_TAGS } from './data/dictionaries.js';
 
-const STORAGE_KEY = 'sprint-tracker';
-const BROKEN_COPY_KEY = 'sprint-tracker:broken';
-const STORAGE_VERSION = 1;
+const PREFERENCES_KEY = 'sprint-tracker:preferences';
+const DEFAULT_PREFERENCES = { boardFilter: 'all', boardTab: 'progress', teamFilter: 'all' };
 
 let storageProblem = null;
 let problemListener = null;
-let state = loadState();
+let state = null;
+let preferences = loadPreferences();
 
 function reportProblem(problem) {
   storageProblem = problem;
   problemListener?.(problem);
 }
 
-function readSaved() {
+function loadPreferences() {
   try {
-    return localStorage.getItem(STORAGE_KEY);
-  } catch {
-    reportProblem('unavailable');
-    return null;
+    const saved = JSON.parse(localStorage.getItem(PREFERENCES_KEY));
+    return { ...DEFAULT_PREFERENCES, ...(saved && typeof saved === 'object' ? saved : {}) };
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) reportProblem('unavailable');
+    return { ...DEFAULT_PREFERENCES };
   }
 }
 
-function parseJson(text) {
+function savePreferences() {
   try {
-    return JSON.parse(text);
+    localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences));
   } catch {
-    return null;
+    reportProblem('save-failed');
   }
-}
-
-function loadState() {
-  const raw = readSaved();
-  if (raw === null) return createSeedData();
-
-  const saved = parseJson(raw);
-  if (saved?.version === STORAGE_VERSION && !findDataProblem(saved.data)) return normalizeData(saved.data);
-
-  writeStorage(BROKEN_COPY_KEY, raw);
-  reportProblem('corrupted');
-  const seed = createSeedData();
-  persist(seed);
-  return seed;
-}
-
-function writeStorage(key, value) {
-  try {
-    localStorage.setItem(key, value);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function persist(data) {
-  return writeStorage(STORAGE_KEY, JSON.stringify({ version: STORAGE_VERSION, data }));
-}
-
-function saveState() {
-  const saved = persist(state);
-  if (!saved) reportProblem('save-failed');
-  return saved;
 }
 
 export function watchStorageProblems(listener) {
   problemListener = listener;
   if (storageProblem) listener(storageProblem);
+}
+
+export async function loadStore() {
+  state = await api.fetchBoard();
 }
 
 export const getSprint = () => state.sprint;
@@ -79,8 +49,8 @@ export const getMember = (id) => state.members.find((member) => member.id === id
 export const getCurrentUser = () => state.members.find((member) => member.isCurrentUser);
 export const isCurrentUserAdmin = () => getCurrentUser().role === 'admin';
 export const getTags = () => [...BASE_TAGS, ...state.customTags];
-export const getPreference = (key) => state.preferences[key];
-export const getSnapshot = () => structuredClone(state);
+export const getPreference = (key) => preferences[key];
+export const getSnapshot = () => structuredClone({ ...state, preferences });
 
 export function getComments(taskId) {
   return state.comments
@@ -92,120 +62,76 @@ export function countActiveTasks(memberId) {
   return state.tasks.filter((task) => task.assigneeId === memberId && task.status !== 'done').length;
 }
 
-function nextNumber(kind) {
-  return state.counters[kind]++;
+function applyTask(saved) {
+  const task = getTask(saved.id);
+  if (task) return Object.assign(task, saved);
+  state.tasks.push(saved);
+  return saved;
 }
 
-const tidy = (text) => text.trim().replace(/\s+/g, ' ');
-
-function normalizeTask(fields) {
-  return {
-    title: fields.title.trim(),
-    description: fields.description.trim(),
-    status: isKnown(STATUSES, fields.status) ? fields.status : 'backlog',
-    priority: isKnown(PRIORITIES, fields.priority) ? fields.priority : 'medium',
-    assigneeId: getMember(fields.assigneeId) ? fields.assigneeId : null,
-    tags: [...new Set(fields.tags)],
-    due: fields.due || '',
-  };
+export async function createTask(fields) {
+  return applyTask(await api.postTask(fields));
 }
 
-export function createTask(fields) {
-  const number = nextNumber('task');
-  const task = {
-    id: `t${number}`,
-    code: `SPR-${number}`,
-    authorId: getCurrentUser().id,
-    createdAt: todayISO(),
-    ...normalizeTask(fields),
-  };
-  state.tasks.push(task);
-  saveState();
-  return task;
+export async function updateTask(id, fields) {
+  return applyTask(await api.patchTask(id, fields));
 }
 
-export function updateTask(id, fields) {
+export async function setTaskStatus(id, status) {
   const task = getTask(id);
-  Object.assign(task, normalizeTask(fields));
-  saveState();
-  return task;
-}
-
-export function setTaskStatus(id, status) {
-  const task = getTask(id);
-  if (!task || !isKnown(STATUSES, status) || task.status === status) return false;
-  task.status = status;
-  saveState();
+  if (!task || task.status === status) return false;
+  applyTask(await api.patchTask(id, { status }));
   return true;
 }
 
-export function addComment(taskId, text) {
-  const comment = {
-    id: `c${nextNumber('comment')}`,
-    taskId,
-    authorId: getCurrentUser().id,
-    text: text.trim(),
-    createdAt: new Date().toISOString(),
-  };
+export async function addComment(taskId, text) {
+  const comment = await api.postComment(taskId, text);
   state.comments.push(comment);
-  saveState();
   return comment;
 }
 
-export function addTag(name) {
-  const tag = tidy(name);
-  const existing = getTags().find((item) => item.toLowerCase() === tag.toLowerCase());
-  if (existing) return existing;
-  state.customTags.push(tag);
-  saveState();
+export async function addTag(name) {
+  const { name: tag } = await api.postTag(name);
+  if (!getTags().includes(tag)) state.customTags.push(tag);
   return tag;
 }
 
-export function inviteMember({ name, email }) {
-  const number = nextNumber('member');
-  const member = {
-    id: `m${number}`,
-    name: tidy(name),
-    email: email.trim().toLowerCase(),
-    role: 'member',
-    tone: AVATAR_TONES[(number - 1) % AVATAR_TONES.length],
-    lastSeenAt: null,
-  };
+export async function inviteMember(fields) {
+  const member = await api.postMember(fields);
   state.members.push(member);
-  saveState();
   return member;
 }
 
-export function setMemberRole(id, role) {
+export async function setMemberRole(id, role) {
   const member = getMember(id);
-  if (!member || member.isCurrentUser || !isKnown(ROLES, role)) return false;
-  member.role = role;
-  saveState();
+  if (!member || member.isCurrentUser || member.role === role) return false;
+  Object.assign(member, await api.patchMember(id, { role }));
   return true;
 }
 
-export function removeMember(id) {
-  if (getMember(id)?.isCurrentUser) return 0;
+export async function removeMember(id) {
+  const { unassignedTaskIds } = await api.deleteMember(id);
   state.members = state.members.filter((member) => member.id !== id);
-  const freed = state.tasks.filter((task) => task.assigneeId === id);
-  for (const task of freed) task.assigneeId = null;
-  saveState();
-  return freed.length;
+  for (const task of state.tasks) {
+    if (unassignedTaskIds.includes(task.id)) task.assigneeId = null;
+  }
+  return unassignedTaskIds.length;
 }
 
 export function setPreference(key, value) {
-  state.preferences[key] = value;
-  saveState();
+  preferences[key] = value;
+  savePreferences();
 }
 
-export function resetData() {
-  state = createSeedData();
-  return saveState();
+export async function resetData() {
+  state = await api.resetBoard();
+  preferences = { ...DEFAULT_PREFERENCES, reminders: preferences.reminders };
+  savePreferences();
 }
 
-export function replaceAllData(data) {
-  const copy = structuredClone(data);
-  if (!persist(copy)) return false;
-  state = copy;
-  return true;
+export async function replaceAllData(data) {
+  const { preferences: imported, ...board } = data;
+  state = await api.replaceBoard(board);
+  preferences = { ...DEFAULT_PREFERENCES, ...imported };
+  savePreferences();
 }

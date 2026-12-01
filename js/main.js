@@ -1,7 +1,8 @@
-import { watchStorageProblems } from './store.js';
+import { loadStore, watchStorageProblems } from './store.js';
 import { renderLayout } from './components/layout.js';
 import { showToast } from './components/toast.js';
 import { watchDeadlines } from './features/deadlineReminders.js';
+import { el, qs, replaceContent } from './utils/dom.js';
 
 const pages = {
   board: () => import('./pages/board.js'),
@@ -11,9 +12,8 @@ const pages = {
 };
 
 const STORAGE_MESSAGES = {
-  unavailable: 'Браузер запретил сохранять данные — изменения пропадут после закрытия страницы',
-  corrupted: 'Сохранённые данные повреждены, поэтому загружены демонстрационные',
-  'save-failed': 'Не удалось сохранить изменения: хранилище браузера переполнено или отключено',
+  unavailable: 'Браузер запретил сохранять настройки — фильтры сбросятся после закрытия страницы',
+  'save-failed': 'Не удалось сохранить настройки: хранилище браузера переполнено или отключено',
 };
 
 const shownProblems = new Set();
@@ -26,7 +26,35 @@ watchStorageProblems((problem) => {
   showToast(STORAGE_MESSAGES[problem]);
 });
 
-renderLayout();
-watchDeadlines();
+function renderLoadError(error) {
+  document.body.classList.add('page-load-failed');
+  replaceContent(
+    qs('.app-main'),
+    el(
+      'section',
+      { className: 'empty-state', role: 'alert' },
+      el('h1', { className: 'empty-state-title' }, 'Не удалось загрузить данные'),
+      el('p', { className: 'empty-state-text' }, error.message),
+      el('button', { className: 'button button-primary', type: 'button', onClick: () => window.location.reload() }, 'Попробовать снова'),
+    ),
+  );
+}
 
-pages[document.body.dataset.page]?.().then(({ init }) => init());
+async function start() {
+  document.body.setAttribute('aria-busy', 'true');
+  try {
+    await loadStore();
+  } catch (error) {
+    renderLoadError(error);
+    return;
+  } finally {
+    document.body.removeAttribute('aria-busy');
+  }
+
+  renderLayout();
+  watchDeadlines();
+  const page = await pages[document.body.dataset.page]?.();
+  page?.init();
+}
+
+start();

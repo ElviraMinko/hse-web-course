@@ -1,0 +1,225 @@
+{
+  "sprint": {
+    "name": "Спринт 14",
+    "start": "2026-11-23",
+    "end": "2026-12-06"
+  },
+  "members": [
+    {
+      "lastSeenAt": "2026-12-01T19:51:58.725Z",
+      "id": "m1",
+      "name": "Аня Ковалёва",
+      "email": "anya@sprint.team",
+      "role": "admin",
+      "tone": "indigo",
+      "isCurrentUser": true
+    },
+    {
+      "lastSeenAt": "2026-11-30T17:51:58.725Z",
+      "id": "m2",
+      "name": "Миша Орлов",
+      "email": "misha@sprint.team",
+      "role": "member",
+      "tone": "coral"
+    },
+    {
+      "lastSeenAt": "2026-12-01T17:51:58.725Z",
+      "id": "m3",
+      "name": "Лёва Гринберг",
+      "email": "lev@sprint.team",
+      "role": "member",
+      "tone": "green"
+    },
+    {
+      "lastSeenAt": "2026-12-01T13:51:58.725Z",
+      "id": "m4",
+      "name": "Катя Петрова",
+      "email": "katya@sprint.team",
+      "role": "member",
+      "tone": "amber"
+    },
+    {
+      "lastSeenAt": "2026-11-28T19:51:58.725Z",
+      "id": "m5",
+      "name": "Дима Соколов",
+      "email": "dima@sprint.team",
+      "role": "viewer",
+      "tone": "violet"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "t42",
+      "code": "SPR-42",
+      "description": "Экран с аватаром, ролью и списком задач участника.",
+      "tags": [
+        "Дизайн"
+      ],
+      "title": "Макет экрана профиля",
+      "status": "backlog",
+      "priority": "medium",
+      "assigneeId": "m2",
+      "authorId": "m1",
+      "due": "2026-12-10",
+      "createdAt": "2026-11-25"
+    },
+    {
+      "id": "t43",
+      "code": "SPR-43",
+      "description": "",
+      "tags": [
+        "Фича"
+      ],
+      "title": "Экспорт задач в CSV",
+      "status": "backlog",
+      "priority": "low",
+      "assigneeId": null,
+      "authorId": "m4",
+      "due": "2026-12-17",
+      "createdAt": "2026-11-26"
+    },
+    {
+      "id": "t44",
+      "code": "SPR-44",
+      "description": "",
+      "tags": [
+        "Документация"
+      ],
+      "title": "Гайд по онбордингу новых участников",
+      "status": "backlog",
+      "priority": "medium",
+      "assigneeId": "m4",
+      "authorId": "m1",
+      "due": "2026-12-13",
+      "createdAt": "2026-11-26"
+    },
+    {
+      "id": "t41",
+      "code": "SPR-41",
+      "description": "Нужен пайплайн, который запускает тесты на каждый merge request и не даёт влить ветку с упавшими тестами. Результат прогона должен быть виден прямо в карточке MR.",
+      "tags": [
+        "Инфра"
+      ],
+      "title": "Настроить CI для автотестов",
+      "status": "progress",
+      "priority": "high",
+      "assigneeId": "m1",
+      "authorId": "m2",
+      "due": "2026-12-02",
+      "createdAt": "2026-11-24"
+    },
+    {
+      "id": "t39",
+      "code": "SPR-39",
+      "description": "",
+      "tags": [
+        "Дизайн",
+        "Фронтенд"
+      ],
+      "title": "Тёмная тема интерфейса",
+      "status": "progress",
+      "priority": "medium",
+      "assigneeId": "m2",
+      "authorId": "m2",
+      "due": "2026-12-08",
+      "createdAt": "2026-11-23"
+    },
+    {
+      "id": "t40",
+      "code": "SPR-40",
+      "description": "",
+      "tags": [
+        "Фича"
+      ],
+      "title": "Уведомления о дедлайнах",
+      "status": "progress",
+      "priority": "low",
+      "assigneeId": "m4",
+      "authorId": "m4",
+      "due": "2026-12-07",
+      "createdAt": "2026-11-24"
+    },
+    {
+      "id": "t38",
+      "code": "SPR-38",
+      "description": "Проверять формат email и не давать пригласить человека дважды.",
+      "tags": [
+        "Фронтенд"
+      ],
+      "title": "Валидация формы приглашения",
+      "status": "review",
+      "priority": "high",
+      "assigneeId": "m3",
+      "authorId": "m1",
+      "due": "2026-11-29",
+      "createdAt": "2026-11-23"
+    },
+    {
+      "id": "t45",
+      "code": "SPR-45",
+      "description": "",
+      "tags": [
+        "Инфра"
+      ],
+      "title": "Ревью API комментариев",
+      "status": "review",
+      "priority": "medium",
+      "assigneeId": "m5",
+      "authorId": "m3",
+      "due": "2026-12-03",
+      "createdAt": "2026-11-27"
+    },
+    {
+      "id": "t33",
+      "code": "SPR-33",
+      "description": "",
+      "tags": [
+        "Баг"
+      ],
+      "title": "Починить сортировку в таблице",
+      "status": "done",
+      "priority": "medium",
+      "assigneeId": "m1",
+      "authorId": "m3",
+      "due": "2026-11-26",
+      "createdAt": "2026-11-20"
+    },
+    {
+      "id": "t34",
+      "code": "SPR-34",
+      "description": "",
+      "tags": [
+        "Фича"
+      ],
+      "title": "Фильтры на доске",
+      "status": "done",
+      "priority": "low",
+      "assigneeId": "m5",
+      "authorId": "m1",
+      "due": "2026-11-27",
+      "createdAt": "2026-11-20"
+    }
+  ],
+  "comments": [
+    {
+      "id": "c1",
+      "taskId": "t41",
+      "authorId": "m2",
+      "text": "Могу помочь с раннером — у нас есть свободная машина под сборки.",
+      "createdAt": "2026-11-30T15:40:00.000Z"
+    },
+    {
+      "id": "c2",
+      "taskId": "t41",
+      "authorId": "m3",
+      "text": "Проверил на своей ветке: с кэшем сборка заметно быстрее. Оставляем.",
+      "createdAt": "2026-12-01T19:21:58.725Z"
+    }
+  ],
+  "customTags": [],
+  "counters": {
+    "task": 46,
+    "member": 6,
+    "comment": 3
+  }
+}

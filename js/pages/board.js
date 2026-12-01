@@ -8,7 +8,7 @@ import { formatDateRange } from '../utils/date.js';
 import { confirmAction } from '../components/confirmDialog.js';
 import { renderLayout } from '../components/layout.js';
 import { createTaskCard } from '../components/taskCard.js';
-import { showToast } from '../components/toast.js';
+import { showErrorToast, showToast } from '../components/toast.js';
 import { openTransferDialog } from '../components/transferDialog.js';
 import { setupBoardDragAndDrop } from '../features/dragAndDrop.js';
 import { setupReminderToggle } from '../features/deadlineReminders.js';
@@ -81,15 +81,21 @@ export function init() {
     progress.textContent = `${done} из ${tasks.length}`;
   }
 
-  function applyStatus(taskId, status) {
-    if (!setTaskStatus(taskId, status)) return false;
+  async function applyStatus(taskId, status) {
+    try {
+      if (!await setTaskStatus(taskId, status)) return false;
+    } catch (error) {
+      render();
+      showErrorToast(error, 'Не удалось изменить статус');
+      return false;
+    }
     render();
     showToast(`«${getTask(taskId).title}» → ${getStatus(status).label}`);
     return true;
   }
 
-  function handleStatusSelect(taskId, status) {
-    if (!applyStatus(taskId, status)) return;
+  async function handleStatusSelect(taskId, status) {
+    if (!await applyStatus(taskId, status)) return;
     document.querySelector(`[data-task-id="${taskId}"] .status-select`)?.focus();
   }
 
@@ -163,12 +169,17 @@ export function init() {
       confirmLabel: 'Сбросить',
     });
     if (!confirmed) return;
-    const saved = resetData();
+    try {
+      await resetData();
+    } catch (error) {
+      showErrorToast(error, 'Не удалось сбросить данные');
+      return;
+    }
     writeUrlParams({ filter: null, q: null, tab: null });
     applyUrlState();
     renderLayout();
     render();
-    if (saved) showToast('Данные сброшены');
+    showToast('Данные сброшены');
   });
 
   qs('#board-transfer').addEventListener('click', () => openTransferDialog());

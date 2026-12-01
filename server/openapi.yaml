@@ -1,0 +1,671 @@
+openapi: 3.0.3
+info:
+  title: Спринт API
+  version: 1.0.0
+  description: |
+    REST API таск-трекера «Спринт». Хранит задачи, комментарии, участников команды и пользовательские теги.
+
+    Все запросы и ответы — JSON. При ошибке сервер возвращает код 4xx/5xx и тело `{ "error": "текст ошибки" }`.
+
+    Текущий пользователь — участник с `isCurrentUser: true`. Он становится автором новых задач и комментариев.
+servers:
+  - url: /api
+    description: Этот сервер
+tags:
+  - name: Доска
+    description: Все данные целиком
+  - name: Задачи
+  - name: Комментарии
+  - name: Теги
+  - name: Команда
+
+paths:
+  /board:
+    get:
+      tags: [Доска]
+      summary: Получить все данные доски
+      operationId: getBoard
+      responses:
+        '200':
+          description: Спринт, участники, задачи, комментарии и пользовательские теги
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Board'
+    put:
+      tags: [Доска]
+      summary: Заменить все данные
+      description: Используется для импорта резервной копии. Старые данные полностью удаляются.
+      operationId: replaceBoard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BoardImport'
+      responses:
+        '200':
+          description: Новые данные доски
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Board'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+
+  /board/reset:
+    post:
+      tags: [Доска]
+      summary: Вернуть демонстрационные данные
+      operationId: resetBoard
+      responses:
+        '200':
+          description: Демонстрационные данные доски
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Board'
+
+  /tasks:
+    get:
+      tags: [Задачи]
+      summary: Список задач
+      operationId: listTasks
+      parameters:
+        - name: status
+          in: query
+          description: Оставить только задачи с этим статусом
+          schema:
+            $ref: '#/components/schemas/Status'
+        - name: assigneeId
+          in: query
+          description: Оставить только задачи этого исполнителя
+          schema:
+            type: string
+            example: m1
+      responses:
+        '200':
+          description: Задачи
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Task'
+    post:
+      tags: [Задачи]
+      summary: Создать задачу
+      description: Код, автор и дата создания назначаются сервером. Не переданные поля получают значения по умолчанию.
+      operationId: createTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCreate'
+      responses:
+        '201':
+          description: Созданная задача
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: Указанный исполнитель не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Участник не найден
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+
+  /tasks/{taskId}:
+    parameters:
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [Задачи]
+      summary: Получить задачу
+      operationId: getTask
+      responses:
+        '200':
+          description: Задача
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '404':
+          $ref: '#/components/responses/TaskNotFound'
+    patch:
+      tags: [Задачи]
+      summary: Изменить задачу
+      description: "Меняются только переданные поля. Например, для смены статуса достаточно `{ \"status\": \"done\" }`."
+      operationId: updateTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskUpdate'
+            examples:
+              status:
+                summary: Сменить статус
+                value:
+                  status: done
+              full:
+                summary: Изменить несколько полей
+                value:
+                  title: Настроить CI для автотестов
+                  priority: high
+                  assigneeId: m3
+                  due: '2026-12-10'
+      responses:
+        '200':
+          description: Обновлённая задача
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/TaskNotFound'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+
+  /tasks/{taskId}/comments:
+    parameters:
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [Комментарии]
+      summary: Комментарии к задаче
+      description: Отсортированы от старых к новым.
+      operationId: listComments
+      responses:
+        '200':
+          description: Комментарии
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Comment'
+        '404':
+          $ref: '#/components/responses/TaskNotFound'
+    post:
+      tags: [Комментарии]
+      summary: Добавить комментарий
+      operationId: addComment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+                  example: Проверил на своей ветке — всё работает.
+      responses:
+        '201':
+          description: Созданный комментарий
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/TaskNotFound'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+
+  /tags:
+    post:
+      tags: [Теги]
+      summary: Добавить тег
+      description: Если такой тег уже есть (без учёта регистра), возвращается существующий с кодом 200.
+      operationId: addTag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 30
+                  example: Мобилка
+      responses:
+        '200':
+          description: Такой тег уже существует
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tag'
+        '201':
+          description: Тег добавлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tag'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+
+  /members:
+    post:
+      tags: [Команда]
+      summary: Пригласить участника
+      description: Доступно только администратору. Новый участник получает роль `member`.
+      operationId: inviteMember
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email]
+              properties:
+                name:
+                  type: string
+                  minLength: 2
+                  example: Оля Новикова
+                email:
+                  type: string
+                  format: email
+                  example: olya@sprint.team
+      responses:
+        '201':
+          description: Добавленный участник
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Member'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          description: Текущий пользователь не администратор
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Приглашать участников может только администратор
+        '409':
+          description: Участник с таким email уже в команде
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Этот человек уже в команде
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+
+  /members/{memberId}:
+    parameters:
+      - $ref: '#/components/parameters/MemberId'
+    patch:
+      tags: [Команда]
+      summary: Сменить роль участника
+      operationId: updateMember
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  $ref: '#/components/schemas/Role'
+      responses:
+        '200':
+          description: Обновлённый участник
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Member'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/MemberNotFound'
+        '409':
+          description: Нельзя менять собственную роль
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Нельзя менять собственную роль
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+    delete:
+      tags: [Команда]
+      summary: Удалить участника
+      description: Задачи участника остаются без исполнителя.
+      operationId: removeMember
+      responses:
+        '200':
+          description: Участник удалён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemovedMember'
+        '404':
+          $ref: '#/components/responses/MemberNotFound'
+        '409':
+          description: Нельзя удалить себя из команды
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Нельзя удалить себя из команды
+
+components:
+  parameters:
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      schema:
+        type: string
+        example: t41
+    MemberId:
+      name: memberId
+      in: path
+      required: true
+      schema:
+        type: string
+        example: m2
+
+  responses:
+    BadRequest:
+      description: Некорректные данные
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Название должно быть от 3 до 80 символов
+    TaskNotFound:
+      description: Задача не найдена
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Задача не найдена
+    MemberNotFound:
+      description: Участник не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Участник не найден
+    TooLarge:
+      description: Тело запроса больше 3 МБ
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Слишком большой запрос
+    UnsupportedMediaType:
+      description: Тело запроса не в формате JSON
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Тело запроса должно быть в формате JSON
+
+  schemas:
+    Status:
+      type: string
+      enum: [backlog, progress, review, done]
+      description: Бэклог, В работе, На ревью, Готово
+    Priority:
+      type: string
+      enum: [high, medium, low]
+    Role:
+      type: string
+      enum: [admin, member, viewer]
+      description: Администратор, Участник, Наблюдатель
+    Tone:
+      type: string
+      enum: [indigo, coral, green, amber, violet, cyan]
+      description: Цвет аватара
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          example: Задача не найдена
+
+    Sprint:
+      type: object
+      required: [name, start, end]
+      properties:
+        name:
+          type: string
+          example: Спринт 14
+        start:
+          type: string
+          format: date
+          example: '2026-11-23'
+        end:
+          type: string
+          format: date
+          example: '2026-12-06'
+
+    Member:
+      type: object
+      required: [id, name, email, role, tone, lastSeenAt]
+      properties:
+        id:
+          type: string
+          example: m2
+        name:
+          type: string
+          example: Миша Орлов
+        email:
+          type: string
+          format: email
+          example: misha@sprint.team
+        role:
+          $ref: '#/components/schemas/Role'
+        tone:
+          $ref: '#/components/schemas/Tone'
+        lastSeenAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: null — ещё не заходил(а)
+        isCurrentUser:
+          type: boolean
+          description: Есть только у текущего пользователя
+
+    Task:
+      type: object
+      required: [id, code, authorId, createdAt, title, description, status, priority, assigneeId, tags, due]
+      properties:
+        id:
+          type: string
+          example: t41
+        code:
+          type: string
+          example: SPR-41
+        authorId:
+          type: string
+          example: m2
+        createdAt:
+          type: string
+          format: date
+          example: '2026-11-24'
+        title:
+          type: string
+          minLength: 3
+          maxLength: 80
+          example: Настроить CI для автотестов
+        description:
+          type: string
+          maxLength: 5000
+          example: Нужен пайплайн, который запускает тесты на каждый merge request.
+        status:
+          $ref: '#/components/schemas/Status'
+        priority:
+          $ref: '#/components/schemas/Priority'
+        assigneeId:
+          type: string
+          nullable: true
+          example: m1
+        tags:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+          example: [Инфра]
+        due:
+          type: string
+          description: Дата в формате ГГГГ-ММ-ДД или пустая строка, если срока нет
+          example: '2026-12-02'
+
+    TaskUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 80
+        description:
+          type: string
+          maxLength: 5000
+        status:
+          $ref: '#/components/schemas/Status'
+        priority:
+          $ref: '#/components/schemas/Priority'
+        assigneeId:
+          type: string
+          nullable: true
+        tags:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+        due:
+          type: string
+          description: Дата в формате ГГГГ-ММ-ДД или пустая строка
+
+    TaskCreate:
+      allOf:
+        - $ref: '#/components/schemas/TaskUpdate'
+        - type: object
+          required: [title]
+          properties:
+            status:
+              default: backlog
+            priority:
+              default: medium
+      example:
+        title: Экспорт задач в PDF
+        description: Кнопка рядом с экспортом в CSV
+        status: backlog
+        priority: high
+        assigneeId: m3
+        tags: [Фича]
+        due: '2026-12-15'
+
+    Comment:
+      type: object
+      required: [id, taskId, authorId, text, createdAt]
+      properties:
+        id:
+          type: string
+          example: c3
+        taskId:
+          type: string
+          example: t41
+        authorId:
+          type: string
+          example: m1
+        text:
+          type: string
+          example: Проверил на своей ветке — всё работает.
+        createdAt:
+          type: string
+          format: date-time
+
+    Tag:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          example: Мобилка
+
+    RemovedMember:
+      type: object
+      required: [id, unassignedTaskIds]
+      properties:
+        id:
+          type: string
+          example: m2
+        unassignedTaskIds:
+          type: array
+          description: Задачи, которые остались без исполнителя
+          items:
+            type: string
+          example: [t42, t39]
+
+    Board:
+      type: object
+      required: [sprint, members, tasks, comments, customTags]
+      properties:
+        sprint:
+          $ref: '#/components/schemas/Sprint'
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/Member'
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+        comments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Comment'
+        customTags:
+          type: array
+          description: Теги, добавленные пользователями, кроме базовых
+          items:
+            type: string
+
+    BoardImport:
+      type: object
+      required: [data]
+      properties:
+        data:
+          allOf:
+            - $ref: '#/components/schemas/Board'
+          description: Ровно один участник должен иметь isCurrentUser — true

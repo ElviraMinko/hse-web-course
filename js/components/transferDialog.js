@@ -37,9 +37,14 @@ export function openTransferDialog({ file } = {}) {
 
   function showPreview(name, { data, summary }) {
     const { tasks, members, comments, exportedAt } = summary;
-    const replace = () => {
-      if (!replaceAllData(data)) {
-        showError('Не удалось сохранить данные: хранилище браузера переполнено или отключено');
+    const replace = async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        await replaceAllData(data);
+      } catch (error) {
+        button.disabled = false;
+        showError(error.message || 'Не удалось загрузить данные на сервер');
         return;
       }
       queueToast(`Загружено: ${countLabel(tasks, TASK_WORDS)}`);
@@ -48,7 +53,7 @@ export function openTransferDialog({ file } = {}) {
 
     preview.replaceChildren(
       el('p', {}, el('strong', {}, name), exportedAt ? ` — копия от ${formatDateTime(exportedAt)}` : ''),
-      el('p', {}, `В файле ${countLabel(tasks, TASK_WORDS)}, ${countLabel(members, MEMBER_WORDS)} и ${countLabel(comments, COMMENT_WORDS)}. Текущие данные в этом браузере будут заменены.`),
+      el('p', {}, `В файле ${countLabel(tasks, TASK_WORDS)}, ${countLabel(members, MEMBER_WORDS)} и ${countLabel(comments, COMMENT_WORDS)}. Текущие данные на сервере будут заменены.`),
       el(
         'div',
         { className: 'modal-actions' },
@@ -115,7 +120,7 @@ export function openTransferDialog({ file } = {}) {
         el('h2', { className: 'modal-title', id: 'transfer-title' }, 'Экспорт и импорт'),
         el('button', { className: 'icon-button', type: 'button', 'aria-label': 'Закрыть', onClick: close }, icon('close', 'md')),
       ),
-      el('p', { className: 'modal-description' }, 'Данные хранятся только в этом браузере. Сохраните копию, чтобы перенести их на другое устройство или не потерять.'),
+      el('p', { className: 'modal-description' }, 'Данные хранятся на сервере. Сохраните копию, чтобы перенести их на другой сервер или не потерять.'),
       el(
         'section',
         { className: 'transfer-section' },

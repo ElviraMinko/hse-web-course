@@ -1,3 +1,4 @@
+import { ApiError } from '../api.js';
 import { el } from '../utils/dom.js';
 
 const VISIBLE_MS = 3200;
@@ -37,4 +38,13 @@ function takeQueuedMessage() {
 export function showQueuedToast() {
   const message = takeQueuedMessage();
   if (message) showToast(message);
+}
+
+export function showErrorToast(error, fallback = 'Что-то пошло не так') {
+  if (error instanceof ApiError) {
+    showToast(error.message);
+    return;
+  }
+  console.error(error);
+  showToast(fallback);
 }
